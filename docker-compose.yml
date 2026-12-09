@@ -1,0 +1,12 @@
+services:
+  clip-recorder:
+    build: ./app
+    container_name: clip-recorder
+    restart: unless-stopped
+    ports:
+      - "80:8000"          # http://clip.local (ohne Portangabe)
+    volumes:
+      - ./data:/data       # Aufnahmen, Clips, Datenbank
+    environment:
+      - TZ=Europe/Berlin
+    stop_grace_period: 20s # laufende Aufnahmen werden sauber beendet

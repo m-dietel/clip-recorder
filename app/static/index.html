@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14161a">
+<title>Clip-Recorder</title>
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/hls.min.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo">◉</span> Clip-Recorder</div>
+  <div id="rec-indicator" class="rec-ind" hidden>● REC</div>
+  <div class="disk" id="disk" title="Speicher">
+    <div class="disk-bar"><div id="disk-fill"></div></div>
+    <span id="disk-text">–</span>
+  </div>
+</header>
+
+<nav class="tabs" id="tabs">
+  <button data-tab="rec" class="active">Aufnahme</button>
+  <button data-tab="edit">Editor</button>
+  <button data-tab="clips">Clips</button>
+  <button data-tab="sched">Zeitplan</button>
+  <button data-tab="settings">Einstellungen</button>
+</nav>
+
+<div id="disk-warn" class="banner warn" hidden></div>
+
+<main>
+<!-- ============================ AUFNAHME ============================ -->
+<section id="tab-rec" class="tab active">
+  <div class="card">
+    <h2>Neue Aufnahme</h2>
+    <div class="grid">
+      <label>Sender
+        <select id="nr-channel"></select>
+      </label>
+      <label id="nr-url-wrap" hidden>Stream-URL (m3u8)
+        <input id="nr-url" type="url" placeholder="https://…/master.m3u8">
+      </label>
+      <label id="nr-name-wrap" hidden>Name
+        <input id="nr-name" type="text" placeholder="z. B. Landtag BW">
+      </label>
+      <label><span>Titel <span class="muted">(optional)</span></span>
+        <input id="nr-title" type="text" placeholder="z. B. Tagesthemen">
+      </label>
+      <label><span>Automatisch stoppen um <span class="muted">(optional)</span></span>
+        <input id="nr-stop" type="time">
+      </label>
+    </div>
+    <button class="btn primary big" id="nr-start">● Aufnahme starten</button>
+  </div>
+
+  <div class="card">
+    <h2>Laufende Aufnahmen</h2>
+    <div id="rec-running" class="list"></div>
+  </div>
+
+  <div class="card">
+    <h2>Gespeicherte Aufnahmen</h2>
+    <div id="rec-done" class="list"></div>
+  </div>
+</section>
+
+<!-- ============================ EDITOR ============================ -->
+<section id="tab-edit" class="tab">
+  <div class="card">
+    <div class="row wrap">
+      <label class="grow">Aufnahme
+        <select id="ed-rec"></select>
+      </label>
+    </div>
+    <div class="player-wrap">
+      <video id="video" playsinline preload="auto"></video>
+      <div id="ed-empty" class="player-empty">Aufnahme auswählen</div>
+    </div>
+
+    <div class="clockline">
+      <span id="ed-clock" class="clock">--:--:--</span>
+      <span class="muted" id="ed-clock-sub">Sendezeit</span>
+      <button class="btn small" id="ed-live" hidden>LIVE ⏭</button>
+    </div>
+
+    <div class="timeline" id="timeline">
+      <div class="tl-range" id="tl-range"></div>
+      <input type="range" id="ed-seek" min="0" max="1" step="0.04" value="0">
+    </div>
+    <div class="tl-labels"><span id="tl-start">–</span><span id="tl-end">–</span></div>
+
+    <div class="transport">
+      <button class="btn" data-skip="-10" title="−10 s (Shift+←)">−10s</button>
+      <button class="btn" data-skip="-1" title="−1 s (←)">−1s</button>
+      <button class="btn" data-skip="-0.04" title="−1 Bild (,)">−1▮</button>
+      <button class="btn primary" id="ed-play" title="Play/Pause (Leertaste)">▶</button>
+      <button class="btn" data-skip="0.04" title="+1 Bild (.)">+1▮</button>
+      <button class="btn" data-skip="1" title="+1 s (→)">+1s</button>
+      <button class="btn" data-skip="10" title="+10 s (Shift+→)">+10s</button>
+    </div>
+
+    <div class="inout">
+      <div class="io">
+        <button class="btn in" id="ed-set-in" title="Taste I">In setzen <kbd>I</kbd></button>
+        <input type="time" step="1" id="ed-in" aria-label="In-Punkt">
+        <button class="btn small ghost" id="ed-go-in" title="Zum In-Punkt">↦</button>
+      </div>
+      <div class="io">
+        <button class="btn out" id="ed-set-out" title="Taste O">Out setzen <kbd>O</kbd></button>
+        <input type="time" step="1" id="ed-out" aria-label="Out-Punkt">
+        <button class="btn small ghost" id="ed-go-out" title="Zum Out-Punkt">↦</button>
+      </div>
+      <div class="io-len">Länge: <b id="ed-len">–</b></div>
+      <button class="btn" id="ed-preview" title="Taste P">▶ Bereich abspielen <kbd>P</kbd></button>
+    </div>
+
+    <div class="grid export">
+      <label><span>Titel <span class="muted">(optional)</span></span>
+        <input id="ed-title" type="text" placeholder="z. B. Rede Özdemir">
+      </label>
+      <label>Schnitt
+        <select id="ed-mode">
+          <option value="fast">Schnell &amp; verlustfrei (±1–2 s)</option>
+          <option value="precise">Framegenau (neu codiert)</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="ed-autodl" checked> Nach Fertigstellung herunterladen</label>
+    </div>
+    <button class="btn primary big" id="ed-export">✂ Clip erstellen</button>
+
+    <details class="calib">
+      <summary>Uhrzeit abgleichen (Stream-Verzögerung)</summary>
+      <p class="muted">Livestreams laufen dem Fernsehbild einige Sekunden hinterher. Halte das Video an einer Stelle mit
+        bekannter Uhrzeit an (z. B. Tagesschau-Gong um 20:00:00) und trag sie hier ein.</p>
+      <div class="row wrap">
+        <label>Uhrzeit im Bild <input type="time" step="1" id="cal-time"></label>
+        <label class="check"><input type="checkbox" id="cal-channel" checked> auch für den Sender speichern</label>
+        <button class="btn" id="cal-apply">Übernehmen</button>
+      </div>
+      <p class="muted">Aktuelle Korrektur: <b id="cal-current">0</b> s</p>
+    </details>
+  </div>
+</section>
+
+<!-- ============================ CLIPS ============================ -->
+<section id="tab-clips" class="tab">
+  <div class="card">
+    <h2>Clip nach Uhrzeit</h2>
+    <div class="grid">
+      <label>Aufnahme <select id="tc-rec"></select></label>
+      <label>Von <input type="time" step="1" id="tc-from"></label>
+      <label>Bis <input type="time" step="1" id="tc-to"></label>
+      <label><span>Titel <span class="muted">(optional)</span></span><input type="text" id="tc-title"></label>
+      <label>Schnitt
+        <select id="tc-mode">
+          <option value="fast">Schnell &amp; verlustfrei (±1–2 s)</option>
+          <option value="precise">Framegenau (neu codiert)</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="tc-autodl" checked> Nach Fertigstellung herunterladen</label>
+    </div>
+    <button class="btn primary big" id="tc-create">✂ Clip erstellen</button>
+  </div>
+
+  <div class="card">
+    <h2>Clips</h2>
+    <div id="clip-list" class="list"></div>
+  </div>
+</section>
+
+<!-- ============================ ZEITPLAN ============================ -->
+<section id="tab-sched" class="tab">
+  <div class="card">
+    <h2 id="sc-head">Geplante Aufnahme anlegen</h2>
+    <div class="grid">
+      <label>Sender <select id="sc-channel"></select></label>
+      <label><span>Titel <span class="muted">(optional)</span></span><input type="text" id="sc-title" placeholder="z. B. Tagesschau"></label>
+      <label>Art
+        <select id="sc-kind">
+          <option value="once">Einmalig</option>
+          <option value="weekly">Wöchentlich</option>
+        </select>
+      </label>
+      <label id="sc-date-wrap">Datum <input type="date" id="sc-date"></label>
+      <div id="sc-wd-wrap" class="weekdays" hidden></div>
+      <label>Start <input type="time" id="sc-start"></label>
+      <label>Ende <input type="time" id="sc-end"></label>
+    </div>
+    <div class="row">
+      <button class="btn primary" id="sc-save">Speichern</button>
+      <button class="btn ghost" id="sc-cancel" hidden>Abbrechen</button>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Zeitpläne</h2>
+    <div id="sc-list" class="list"></div>
+  </div>
+</section>
+
+<!-- ============================ EINSTELLUNGEN ============================ -->
+<section id="tab-settings" class="tab">
+  <div class="card">
+    <h2>Sender</h2>
+    <p class="muted">Verzögerung = wie viele Sekunden der Stream dem echten Fernsehbild hinterherläuft
+      (lässt sich im Editor abgleichen).</p>
+    <div id="ch-list" class="list"></div>
+    <h3>Sender hinzufügen</h3>
+    <div class="grid">
+      <label>Name <input type="text" id="ch-name"></label>
+      <label class="wide">Stream-URL <input type="url" id="ch-url" placeholder="https://…/master.m3u8"></label>
+      <label>Verzögerung (s) <input type="number" step="0.1" id="ch-delay" value="0"></label>
+    </div>
+    <button class="btn" id="ch-add">+ Hinzufügen</button>
+  </div>
+
+  <div class="card">
+    <h2>Speicher &amp; Löschfristen</h2>
+    <div class="grid">
+      <label>Aufnahmen löschen nach (Tagen) <input type="number" min="1" id="st-rec"></label>
+      <label>Clips löschen nach (Tagen) <input type="number" min="1" id="st-clip"></label>
+      <label>Warnung unter (GB frei) <input type="number" min="0" id="st-warn"></label>
+      <label>Aufnahmen stoppen unter (GB frei) <input type="number" min="0.5" step="0.5" id="st-min"></label>
+    </div>
+    <button class="btn primary" id="st-save">Speichern</button>
+    <p class="muted" id="st-disk"></p>
+  </div>
+</section>
+</main>
+
+<div id="toasts" class="toasts"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
